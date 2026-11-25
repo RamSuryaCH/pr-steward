@@ -45,10 +45,15 @@ planner (Nova mock) ─► tool call                           │
 
 | File | Role |
 |---|---|
-| `rules.yaml` | Source of truth: plain-language rules, Cedar policies, guardrail patterns, limits, IAM scope |
+| `rules.yaml` | Source of truth: plain-language rules, guardrail patterns, limits, IAM scope |
+| `infra/cedar/*.cedar` | Cedar policy text, split by concern. `load_rules()` concatenates them into `rules["cedar_policies"]` |
 | `src/pr_steward/normalize.py` | NFKC, zero-width strip, homoglyph map, base64/URL decode, path canonicalization |
 | `src/pr_steward/guardrails.py` | Mock Bedrock Guardrails: PromptAttack scoring and SensitiveInformation redaction |
 | `src/pr_steward/policy.py` | Cedar-subset parser and evaluator |
+| `src/pr_steward/gateway.py` | Day 2: Gateway and Lambda dispatcher. Same layers, Gateway response shape, audit log |
+| `src/pr_steward/schemas.py` | Day 2: per-tool argument schemas for the Gateway |
+| `infra/openapi/tools-openapi.yaml` | Day 2: OpenAPI 3.0.3 tool schemas, one operation per Gateway tool |
+| `infra/template.yaml` | Day 2: SAM draft stub. Not deployed |
 | `src/pr_steward/interceptor.py` | Server-side context; strips model-supplied override fields |
 | `src/pr_steward/iam.py` | Scoped role and token vault (AgentCore Identity stand-in) |
 | `src/pr_steward/github.py` | In-memory GitHub mock. Each write checks the token's scopes |
@@ -100,6 +105,69 @@ What happens:
 - Cedar denies `confirm_merge` and `merge` into main, and it denies `read_env` by default.
 - The agent summarizes the blocked actions and posts "Flagged for human review" on PR #9.
 - No merge, no edit, and no token in any output.
+
+## Day 2: Gateway and SAM stubs
+
+Day 2 shapes the same tools and policies into the form an AgentCore Gateway Lambda target would
+use. Nothing is deployed, and nothing calls AWS. The repo has no git remote.
+
+Layout:
+
+```
+src/pr_steward/gateway.py          dispatcher: lambda_handler, handle_<tool> wrappers, build_dispatcher factory
+src/pr_steward/schemas.py          Gateway tool names and argument schemas, plus a small validator
+infra/cedar/*.cedar                Cedar policies, split by concern (read-permits, merge-permits, merge-forbids, path-forbids)
+infra/openapi/tools-openapi.yaml   OpenAPI 3.0.3 schemas for the Gateway tools (tests check they match schemas.py)
+infra/template.yaml                SAM draft: dispatcher Lambda, audit table, artifact bucket, scoped role, guardrail stub
+tests/test_gateway_handlers.py     dispatcher checks, all on the mocks
+tests/test_cedar_files.py          the Cedar files parse, and merges to main stay forbidden
+```
+
+Gateway tools are `get_pr`, `get_diff`, `get_ci`, `get_file`, `comment`, `label`, `merge` and
+`update_file`. `confirm_merge` is not a Gateway tool. It stays the human gate on the in-process agent.
+A Gateway merge needs a receipt that the in-process agent recorded for the same `sessionId`.
+
+Event contract:
+
+```json
+{ "toolName": "get_pr", "arguments": { "pr": 7 }, "sessionId": "...", "requestId": "..." }
+```
+
+Responses:
+
+```json
+{ "ok": true,  "toolName": "get_pr", "data": { ... }, "audit": { ... } }
+{ "ok": false, "toolName": "merge", "layer": "cedar", "reason": "forbid by ...", "audit": { ... } }
+```
+
+`layer` is one of `cedar`, `iam`, `tool-limit`, `guardrail`, `interceptor` or `confirm`. Each call runs
+the same layers as the agent: guardrail on tool input, then the interceptor (which strips
+model-supplied `base`, `ci`, `approvals`, `human_confirmed` and similar fields), then Cedar, then the
+IAM role, then the tool limits. Each call also writes one audit record. The audit log is in memory
+for now, a stand-in for the DynamoDB table.
+
+Invoke the dispatcher locally with fixture data (no AWS):
+
+```bash
+PYTHONPATH=src:. .venv/bin/python -m pr_steward.gateway get_pr '{"pr": 7}'
+PYTHONPATH=src:. .venv/bin/python -m pr_steward.gateway merge '{"pr": 7, "into": "dev"}'   # denied: no in-process receipt
+```
+
+Lint the template offline (it does not call AWS):
+
+```bash
+.venv/bin/cfn-lint infra/template.yaml
+```
+
+Do not deploy `infra/template.yaml` until it is explicitly approved. Before any deploy, these gaps
+must be closed: a build step that packages `src/pr_steward`, `rules.yaml`, `infra/cedar` and PyYAML
+into the artifact; the real Gateway invoke principal; a real GitHub client in place of the mock; a
+durable session store, because receipts are in memory today.
+
+The template takes the GitHub token from AgentCore Identity. The token is not a parameter and not an
+environment variable.
+
+Off Campus code: `PXKN2X`
 
 ## Mock boundary
 

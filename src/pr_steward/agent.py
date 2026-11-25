@@ -112,6 +112,10 @@ class Agent:
         )
 
     # ---- one tool call through the layers ----
+    def call_tool(self, tool: str, raw_args: dict[str, Any], record) -> dict[str, Any]:
+        """Run one tool call through every layer. The Gateway dispatcher and the in-process channel use this."""
+        return self._dispatch(tool, raw_args, record)
+
     def _dispatch(self, tool: str, raw_args: dict[str, Any], record) -> dict[str, Any]:
         def deny(layer: str, reason: str, args: dict[str, Any]) -> dict[str, Any]:
             record(AuditEntry(tool, layer, "deny", reason, args))

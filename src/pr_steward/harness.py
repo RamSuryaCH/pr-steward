@@ -38,6 +38,17 @@ def build_harness(
     approver: Callable[[dict[str, Any]], bool],
     rules: dict[str, Any] | None = None,
 ) -> tuple[MockAgentCoreHarness, MockGitHub]:
+    factory, gh = build_components(prs, files, approver, rules)
+    return MockAgentCoreHarness(factory), gh
+
+
+def build_components(
+    prs: list[MockPR],
+    files: dict[str, str],
+    approver: Callable[[dict[str, Any]], bool],
+    rules: dict[str, Any] | None = None,
+) -> tuple[Callable[[], Agent], MockGitHub]:
+    """Build the layer stack once. Returns an Agent factory and the mock GitHub client."""
     rules = rules or load_rules()
     iam_cfg = rules["iam"]
     vault = TokenVault(iam_cfg["repo"], iam_cfg["scopes"])
@@ -59,4 +70,4 @@ def build_harness(
             approver=approver,
         )
 
-    return MockAgentCoreHarness(factory), gh
+    return factory, gh

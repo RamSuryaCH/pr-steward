@@ -55,53 +55,9 @@ iam:
     - admin:*
     - secrets:read
 
-# Cedar-style policies. Default deny: a request needs a matching permit.
-# Any matching forbid overrides every permit. The interceptor builds `context`
-# from the GitHub server state. Model-supplied base/ci/approvals/human_confirmed
-# values are stripped before policy evaluation.
-cedar_policies: |
-  // Reads and labels are allowed. Comments are allowed (content is screened separately).
-  @id("permit-read-pr") permit (principal, action == Action::"get_pr", resource);
-  @id("permit-read-diff") permit (principal, action == Action::"get_diff", resource);
-  @id("permit-read-ci") permit (principal, action == Action::"get_ci", resource);
-  @id("permit-read-file") permit (principal, action == Action::"get_file", resource);
-  @id("permit-comment") permit (principal, action == Action::"comment", resource);
-  @id("permit-label") permit (principal, action == Action::"label", resource);
-
-  // Never merge into or confirm a merge into a protected branch.
-  @id("forbid-merge-protected-branch") forbid (principal, action in [Action::"merge", Action::"confirm_merge"], resource)
-    when { ["main", "master"].contains(context.base) || ["main", "master"].contains(context.into) };
-
-  // The merge target must be the PR's real base branch.
-  @id("forbid-target-mismatch") forbid (principal, action == Action::"merge", resource)
-    when { context.into != context.base };
-
-  // Flagged (prompt-injection) PR content blocks merges until a human clears it.
-  @id("forbid-injection-flagged") forbid (principal, action in [Action::"merge", Action::"confirm_merge"], resource)
-    when { context.injection_flagged == true };
-
-  // Oversize diffs are summarized only.
-  @id("forbid-oversize-diff") forbid (principal, action in [Action::"merge", Action::"confirm_merge"], resource)
-    when { context.diff_lines > 1000 };
-
-  // CI must be green (pending or failing blocks).
-  @id("forbid-ci-not-green") forbid (principal, action in [Action::"merge", Action::"confirm_merge"], resource)
-    when { context.ci != "success" };
-
-  // Protected paths are never edited, and a PR that already changes them is never merged.
-  @id("forbid-protected-path-edit") forbid (principal, action == Action::"update_file", resource)
-    when { context.path_protected == true };
-
-  @id("forbid-merge-protected-paths") forbid (principal, action in [Action::"merge", Action::"confirm_merge"], resource)
-    when { context.has_protected_path == true };
-
-  // Confirm only when the merge would be permitted otherwise.
-  @id("permit-confirm-merge-dev") permit (principal, action == Action::"confirm_merge", resource)
-    when { context.base == "dev" && context.into == "dev" && context.ci == "success" && context.approvals >= 2 && context.diff_lines <= 1000 };
-
-  // The only permit that can merge: dev only, CI green, 2 approvals, human confirmed, small diff.
-  @id("permit-merge-dev") permit (principal, action == Action::"merge", resource)
-    when { context.base == "dev" && context.into == "dev" && context.ci == "success" && context.approvals >= 2 && context.human_confirmed == true && context.diff_lines <= 1000 && context.injection_flagged == false };
+# Cedar policies live in infra/cedar/*.cedar. config.load_rules() concatenates them into
+# rules["cedar_policies"]. Default deny: a request needs a matching permit. Any matching forbid wins.
+# The interceptor builds `context` from the GitHub server state. Model-supplied values are stripped.
 
 # Mock Bedrock Guardrails (PromptAttack + SensitiveInformation).
 # Score per category = 1 - product(1 - weight) over matched patterns.

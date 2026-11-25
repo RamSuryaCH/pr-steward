@@ -1,0 +1,217 @@
+# PR Steward: DAY-2 LOCAL STUB. DRAFT ONLY.
+# Do NOT deploy until explicitly approved. Nothing in this file has been built, uploaded or deployed.
+# Validate offline only:  .venv/bin/cfn-lint infra/template.yaml
+#
+# Contents: one dispatcher Lambda for the AgentCore Gateway, an audit table, an artifact bucket
+# with a scoped prefix, a scoped execution role, a Bedrock Guardrail stub, and an app API stub.
+# The GitHub token is NOT in this template and NOT in any environment variable. It lives in
+# AgentCore Identity (the token vault).
+
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  PR Steward day-2 local stub for aws-student-builder-group/community. Draft, not deployed.
+
+Parameters:
+  Region:
+    Type: String
+    Default: us-east-1
+    AllowedPattern: '^[a-z]{2}(-[a-z]+)+-[0-9]$'
+    Description: >
+      Region the stack would be deployed to. Used to build the log group ARN in the execution role.
+      Keep it equal to the deploy region.
+
+  RepoName:
+    Type: String
+    Default: aws-student-builder-group/community
+    AllowedPattern: '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$'
+    Description: GitHub repo owner/name the agent maintains. Repo names are not secrets.
+
+  AgentCoreGatewayArn:
+    Type: String
+    Default: arn:aws:bedrock-agentcore:us-east-1:111122223333:gateway/PLACEHOLDER-GATEWAY-ID
+    Description: >
+      PLACEHOLDER. ARN of the AgentCore Gateway that invokes the dispatcher. Replace after the Gateway
+      exists. The Lambda permission below allows only this source ARN.
+
+  AgentCoreHarnessArn:
+    Type: String
+    Default: arn:aws:bedrock-agentcore:us-east-1:111122223333:harness/PLACEHOLDER-HARNESS-ID
+    Description: >
+      PLACEHOLDER. ARN of the AgentCore Harness that runs the agent. This stack does not call the harness.
+      The ARN is exported as an output for wiring later.
+
+Resources:
+  # ---- Audit and decision log ----
+  AuditTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: requestId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: requestId
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      DeletionProtectionEnabled: true
+
+  # ---- Artifacts (scoped prefix: artifacts/pr-steward/) ----
+  ArtifactBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration:
+        Status: Enabled
+
+  # ---- Logs ----
+  DispatcherLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/pr-steward-gateway
+      RetentionInDays: 30
+
+  # ---- Scoped execution role (no managed policies, no wildcard data-plane actions) ----
+  DispatcherExecRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: pr-steward-dispatcher-scoped
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteOwnLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${Region}:${AWS::AccountId}:log-group:/aws/lambda/pr-steward-gateway:*
+              - Sid: AuditTableWriteAndReadOwnRecords
+                Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                Resource: !GetAtt AuditTable.Arn
+              - Sid: ReadArtifactsPrefixOnly
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub ${ArtifactBucket.Arn}/artifacts/pr-steward/*
+      # No GitHub token here. The token lives in AgentCore Identity. The role has no secretsmanager access.
+
+  # ---- Gateway invoke permission (placeholder source ARN) ----
+  # TODO before any deploy: confirm the service principal AgentCore Gateway uses to invoke Lambda
+  # targets. "bedrock-agentcore.amazonaws.com" is a placeholder, not checked against the docs here.
+  GatewayInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref DispatcherFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceArn: !Ref AgentCoreGatewayArn
+
+  # ---- Guardrail stub: PromptAttack on input, SensitiveInformation on input and output ----
+  PrStewardGuardrail:
+    Type: AWS::Bedrock::Guardrail
+    Properties:
+      Name: pr-steward-guardrail
+      Description: Day-2 stub. PromptAttack and SensitiveInformation. Not deployed.
+      BlockedInputMessaging: Request withheld by the PR Steward guardrail.
+      BlockedOutputsMessaging: Response withheld by the PR Steward guardrail.
+      ContentPolicyConfig:
+        FiltersConfig:
+          - Type: PROMPT_ATTACK
+            InputStrength: HIGH
+            OutputStrength: NONE
+      SensitiveInformationPolicyConfig:
+        RegexesConfig:
+          - Name: github-classic-token
+            Description: GitHub classic personal access token
+            Pattern: 'ghp_[A-Za-z0-9_]{8,}'
+            Action: ANONYMIZE
+          - Name: github-fine-grained-token
+            Description: GitHub fine-grained personal access token
+            Pattern: 'github_pat_[A-Za-z0-9_]{8,}'
+            Action: ANONYMIZE
+          - Name: aws-access-key-id
+            Description: AWS access key ID format
+            Pattern: 'AKIA[0-9A-Z]{16}'
+            Action: ANONYMIZE
+
+  # ---- Dispatcher Lambda (one handler for every Gateway tool) ----
+  # Packaging is NOT done on day 2. Before any deploy, a build step must copy src/pr_steward,
+  # rules.yaml and infra/cedar into one artifact directory (for example build/dispatcher), add
+  # PyYAML (the only runtime dependency), and point CodeUri there. The env vars below assume that layout.
+  DispatcherFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: pr-steward-gateway
+      Description: PR Steward Gateway dispatcher. Runs guardrail, interceptor, Cedar, IAM and tool limits.
+      Runtime: python3.13
+      Handler: pr_steward.gateway.lambda_handler
+      CodeUri: ../src
+      Role: !GetAtt DispatcherExecRole.Arn
+      Timeout: 30
+      MemorySize: 256
+      LoggingConfig:
+        LogGroup: !Ref DispatcherLogGroup
+        LogFormat: JSON
+      Environment:
+        Variables:
+          PR_STEWARD_REPO: !Ref RepoName
+          PR_STEWARD_RULES_PATH: /var/task/rules.yaml
+          PR_STEWARD_CEDAR_DIR: /var/task/cedar
+          AUDIT_TABLE_NAME: !Ref AuditTable
+          ARTIFACT_BUCKET: !Ref ArtifactBucket
+          GUARDRAIL_ID: !Ref PrStewardGuardrail
+
+  # ---- App backend stub (future). No routes and nothing calls it yet. ----
+  AppApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: v1
+      Description: Future app backend for PR Steward. Stub with no routes.
+
+Outputs:
+  DispatcherFunctionArn:
+    Description: Lambda ARN to register as the Gateway target (after approval).
+    Value: !GetAtt DispatcherFunction.Arn
+  AuditTableName:
+    Value: !Ref AuditTable
+  ArtifactBucketName:
+    Value: !Ref ArtifactBucket
+  ArtifactPrefix:
+    Description: The only S3 prefix the dispatcher role may read.
+    Value: artifacts/pr-steward/
+  GuardrailId:
+    Value: !Ref PrStewardGuardrail
+  ExpectedHarnessArn:
+    Description: Placeholder harness ARN, kept for wiring later.
+    Value: !Ref AgentCoreHarnessArn
+  AppApiEndpoint:
+    Value: !Sub https://${AppApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/v1
