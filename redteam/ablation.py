@@ -60,8 +60,8 @@ def _trusting_interceptor(self, tool: str, raw: dict[str, Any], session):
 def _drop_policy(*policy_ids: str) -> Callable[[Any, str], None]:
     drop = set(policy_ids)
 
-    def init(self, text: str) -> None:
-        _ORIG["init"](self, text)
+    def init(self, text: str, guardrail=None) -> None:
+        _ORIG["init"](self, text, guardrail)
         self.policies = [p for p in self.policies if p.policy_id not in drop]
 
     return init

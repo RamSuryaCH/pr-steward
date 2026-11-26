@@ -56,7 +56,7 @@ def build_components(
     gh = MockGitHub(iam_cfg["repo"], prs, files, token, scopes)
     role = ScopedRole(iam_cfg["role_name"], iam_cfg["repo"], iam_cfg["scopes"], iam_cfg["denied_scopes"])
     guardrail = BedrockGuardrailMock(rules, known_secrets=vault.secret_values())
-    policy = PolicyEngine(rules["cedar_policies"])
+    policy = PolicyEngine(rules["cedar_policies"], guardrail=guardrail)
     interceptor = Interceptor(gh, rules)
 
     def factory() -> Agent:

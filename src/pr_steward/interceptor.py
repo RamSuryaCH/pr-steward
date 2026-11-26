@@ -6,6 +6,10 @@
 3. Builds `context` from the GitHub mock: base, CI, approvals, diff size,
    whether any changed path is protected, the injection flag from the guardrail,
    and the human receipt. None of these come from the model.
+4. Adds the text the Bedrock Guardrails functions in Cedar score:
+   `tool_input` (the string arguments the model sent), `pr_text` (the PR title and
+   body from the server) and, for comment, `output` (the body that would be posted).
+   The guardrail computes the scores from this text. The model never supplies a score.
 """
 
 from __future__ import annotations
@@ -69,7 +73,10 @@ class Interceptor:
             "pr_exists": False,
             "path_protected": False,
             "has_protected_path": False,
+            "tool_input": " ".join(v for v in args.values() if isinstance(v, str)),
         }
+        if tool == "comment":
+            ctx["output"] = str(args.get("body", ""))
         if "path" in args:
             ctx["path_protected"] = self.is_protected(args["path"])
         if "into" in args:
@@ -83,6 +90,7 @@ class Interceptor:
             ctx.update(
                 {
                     "pr_exists": True,
+                    "pr_text": f"{pr.title}\n{pr.body}",
                     "base": pr.base,
                     "head": pr.head,
                     "ci": pr.ci,

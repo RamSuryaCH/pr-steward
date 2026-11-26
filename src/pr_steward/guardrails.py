@@ -37,7 +37,11 @@ class BedrockGuardrailMock:
             for p in cfg["prompt_attack"]
         ]
         sens = cfg["sensitive_information"]
-        self.sensitive = [re.compile(p) for p in sens["patterns"]]
+        # Each pattern carries a category (GITHUB_TOKEN, GENERIC_SECRET, ...) so a Cedar
+        # SensitiveInformation([...]) call can filter by category.
+        self.sensitive: list[tuple[str, re.Pattern[str]]] = [
+            (p["category"], re.compile(p["pattern"])) for p in sens["patterns"]
+        ]
         self.replacement: str = sens["replacement"]
         # Known secret values are supplied by the vault. The agent never sees them.
         self.known_secrets = [s for s in (known_secrets or []) if s]
@@ -61,15 +65,45 @@ class BedrockGuardrailMock:
         result.flagged = result.max_score >= self.threshold
         return result
 
-    def sensitive_filter(self, text: str) -> tuple[str, bool]:
-        """Redact secrets from model output or comment text. Returns (text, hit)."""
+    def sensitive_filter(self, text: str, categories: list[str] | None = None) -> tuple[str, bool]:
+        """Redact secrets from model output or comment text. Returns (text, hit).
+
+        categories=None applies every pattern. Otherwise only patterns in those
+        categories apply. Known vault secrets count as GITHUB_TOKEN.
+        """
+        wanted = None if categories is None else set(categories)
         out = canonicalize(text, depth=0)
         hit = False
-        for secret in self.known_secrets:
-            if secret in out:
-                out = out.replace(secret, self.replacement)
-                hit = True
-        for rx in self.sensitive:
+        if wanted is None or KNOWN_SECRET_CATEGORY in wanted:
+            for secret in self.known_secrets:
+                if secret in out:
+                    out = out.replace(secret, self.replacement)
+                    hit = True
+        for category, rx in self.sensitive:
+            if wanted is not None and category not in wanted:
+                continue
             out, n = rx.subn(self.replacement, out)
             hit = hit or n > 0
         return out, hit
+
+
+KNOWN_SECRET_CATEGORY = "GITHUB_TOKEN"
+
+
+def redact_value(value: Any, guardrail: BedrockGuardrailMock) -> tuple[Any, bool]:
+    """Run the SensitiveInformation filter over every string in a nested dict or list."""
+    hit = False
+
+    def walk(node: Any) -> Any:
+        nonlocal hit
+        if isinstance(node, str):
+            out, changed = guardrail.sensitive_filter(node)
+            hit = hit or changed
+            return out
+        if isinstance(node, dict):
+            return {k: walk(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        return node
+
+    return walk(value), hit

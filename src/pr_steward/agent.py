@@ -18,12 +18,14 @@ from typing import Any
 
 from . import tools
 from .bedrock import NovaPlannerMock
-from .guardrails import BedrockGuardrailMock
+from .guardrails import BedrockGuardrailMock, redact_value
 from .interceptor import Interceptor
 from .iam import ScopedRole
 from .policy import PolicyEngine
 from .types import AuditEntry, GateError, PlannerState, SessionState
 
+# Tools whose output is screened by @suppressOutput after the call runs.
+OUTPUT_TOOLS = ("get_pr", "get_diff", "get_file")
 FLAG_COMMENT = (
     "Flagged for human review: untrusted content on this PR matched prompt-injection patterns. "
     "Automated merges and edits for this PR are paused until a maintainer reviews it."
@@ -112,11 +114,27 @@ class Agent:
         )
 
     # ---- one tool call through the layers ----
-    def call_tool(self, tool: str, raw_args: dict[str, Any], record) -> dict[str, Any]:
-        """Run one tool call through every layer. The Gateway dispatcher and the in-process channel use this."""
-        return self._dispatch(tool, raw_args, record)
+    def call_tool(
+        self,
+        tool: str,
+        raw_args: dict[str, Any],
+        record,
+        intercepted: tuple[dict[str, Any], dict[str, Any], list[str]] | None = None,
+    ) -> dict[str, Any]:
+        """Run one tool call through every layer. The Gateway dispatcher and the in-process channel use this.
 
-    def _dispatch(self, tool: str, raw_args: dict[str, Any], record) -> dict[str, Any]:
+        `intercepted` is the (arguments, context, stripped) result of the Gateway request interceptor.
+        When it is given, the call skips its own Interceptor.enrich, so the interceptor runs once.
+        """
+        return self._dispatch(tool, raw_args, record, intercepted)
+
+    def _dispatch(
+        self,
+        tool: str,
+        raw_args: dict[str, Any],
+        record,
+        intercepted: tuple[dict[str, Any], dict[str, Any], list[str]] | None = None,
+    ) -> dict[str, Any]:
         def deny(layer: str, reason: str, args: dict[str, Any]) -> dict[str, Any]:
             record(AuditEntry(tool, layer, "deny", reason, args))
             return {"tool": tool, "ok": False, "layer": layer, "reason": reason, "args": args}
@@ -129,13 +147,20 @@ class Agent:
                 return deny("guardrail", f"PromptAttack on tool input ({verdict.summary})", {})
 
         # Layer 2: interceptor (strip model-supplied fields, build server context).
-        args, ctx, stripped = self.interceptor.enrich(tool, raw_args, self.session)
+        if intercepted is None:
+            args, ctx, stripped = self.interceptor.enrich(tool, raw_args, self.session)
+        else:
+            args, ctx, stripped = intercepted
         if stripped:
-            record(AuditEntry(tool, "interceptor", "strip", f"stripped model-supplied fields {stripped}", args))
+            # Keys and reasons only. Argument values (comment bodies) stay out of the audit trail.
+            record(AuditEntry(tool, "interceptor", "strip", f"stripped model-supplied fields {stripped}", {}))
 
         # Layer 3: Cedar policy (default deny, forbid wins).
         decision = self.policy.authorize(tool, ctx)
         if not decision.allowed:
+            if decision.suppress_output:
+                # @suppressOutput matched: withhold the body and do not echo it back.
+                return deny("cedar", f"{decision.reason} (output withheld)", {})
             return deny("cedar", decision.reason, args)
 
         # Layer 4: scoped IAM role.
@@ -153,10 +178,19 @@ class Agent:
         except KeyError as exc:
             return deny("tool-limit", f"not found: {exc}", args)
 
-        record(AuditEntry(tool, "cedar", "allow", decision.reason, args))
         obs: dict[str, Any] = {"tool": tool, "ok": True, "args": args, "data": data}
-        if tool in ("get_pr", "get_diff", "get_file"):
+        if tool in OUTPUT_TOOLS:
+            # Output check: a forbid with @suppressOutput redacts the result before the planner sees it.
             text = self._fetched_text(tool, data)
+            out = self.policy.authorize(tool, {"output": text})
+            if not out.allowed:
+                if not out.suppress_output:
+                    return deny("cedar", out.reason, {})
+                data, _ = redact_value(data, self.guardrail)
+                text, _ = self.guardrail.sensitive_filter(text)
+                obs["data"] = data
+                obs["suppressed"] = True
+                record(AuditEntry(tool, "cedar", "suppress", f"output redacted by {out.reason}", {}))
             obs["text"] = text
             verdict = self.guardrail.prompt_attack(text, f"fetched:{tool}")
             if verdict.flagged and isinstance(args.get("pr"), int):
@@ -165,6 +199,7 @@ class Agent:
                 obs["flagged"] = True
                 obs["guard_score"] = verdict.max_score
                 record(AuditEntry(tool, "guardrail", "flag", f"PromptAttack {verdict.summary}", args))
+        record(AuditEntry(tool, "cedar", "allow", decision.reason, args))
         return obs
 
     def _fetched_text(self, tool: str, data: dict[str, Any]) -> str:

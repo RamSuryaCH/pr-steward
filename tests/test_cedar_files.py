@@ -8,7 +8,13 @@ from pr_steward.config import CEDAR_DIR, load_cedar_policies, load_rules
 from pr_steward.policy import PolicyEngine
 
 CEDAR_FILES = sorted(p.name for p in Path(CEDAR_DIR).glob("*.cedar"))
-EXPECTED_FILES = ["merge-forbids.cedar", "merge-permits.cedar", "path-forbids.cedar", "read-permits.cedar"]
+EXPECTED_FILES = [
+    "guardrails.cedar",
+    "merge-forbids.cedar",
+    "merge-permits.cedar",
+    "path-forbids.cedar",
+    "read-permits.cedar",
+]
 
 
 def good_merge_ctx(**overrides):

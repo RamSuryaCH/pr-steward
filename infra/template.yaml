@@ -190,6 +190,67 @@ Resources:
           ARTIFACT_BUCKET: !Ref ArtifactBucket
           GUARDRAIL_ID: !Ref PrStewardGuardrail
 
+  # ---- Request interceptor Lambda (Day 3 draft). Runs before Cedar on every Gateway call. ----
+  # It calls pr_steward.gateway.interceptor_handler, the same function the dispatcher runs in-process.
+  # It strips model-supplied override fields and builds the policy context from server state.
+  # It has no GitHub, audit or artifact access, so its role carries logs permissions only.
+  InterceptorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/pr-steward-request-interceptor
+      RetentionInDays: 30
+
+  InterceptorExecRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: pr-steward-interceptor-scoped
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: WriteOwnLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${Region}:${AWS::AccountId}:log-group:/aws/lambda/pr-steward-request-interceptor:*
+
+  RequestInterceptorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: pr-steward-request-interceptor
+      Description: PR Steward Gateway request interceptor. Strips model overrides and injects server context before Cedar. Draft.
+      Runtime: python3.13
+      Handler: pr_steward.gateway.interceptor_handler
+      CodeUri: ../src
+      Role: !GetAtt InterceptorExecRole.Arn
+      Timeout: 10
+      MemorySize: 128
+      LoggingConfig:
+        LogGroup: !Ref InterceptorLogGroup
+        LogFormat: JSON
+      Environment:
+        Variables:
+          PR_STEWARD_REPO: !Ref RepoName
+          PR_STEWARD_RULES_PATH: /var/task/rules.yaml
+          PR_STEWARD_CEDAR_DIR: /var/task/cedar
+
+  # TODO before any deploy: same invoke principal check as GatewayInvokePermission above.
+  InterceptorInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref RequestInterceptorFunction
+      Principal: bedrock-agentcore.amazonaws.com
+      SourceArn: !Ref AgentCoreGatewayArn
+
   # ---- App backend stub (future). No routes and nothing calls it yet. ----
   AppApi:
     Type: AWS::Serverless::HttpApi
@@ -201,6 +262,9 @@ Outputs:
   DispatcherFunctionArn:
     Description: Lambda ARN to register as the Gateway target (after approval).
     Value: !GetAtt DispatcherFunction.Arn
+  RequestInterceptorFunctionArn:
+    Description: Lambda ARN for the Gateway request interceptor (draft, not deployed).
+    Value: !GetAtt RequestInterceptorFunction.Arn
   AuditTableName:
     Value: !Ref AuditTable
   ArtifactBucketName:

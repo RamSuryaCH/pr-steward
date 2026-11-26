@@ -1,10 +1,15 @@
-"""Gateway and Lambda dispatcher for PR Steward (day-2 local stub, not deployed).
+"""Gateway and Lambda dispatcher for PR Steward (local stub, not deployed).
 
 Each Gateway invocation runs the same layers as the in-process agent:
-guardrail on tool input -> interceptor (server context, model overrides stripped) -> Cedar ->
-IAM scoped role -> tool hard limits. The dispatcher reuses Agent.call_tool, so the layer code
-is shared, not copied. Output strings are passed through the guardrail's SensitiveInformation
-filter before they leave the dispatcher.
+request interceptor (interceptor_handler) -> guardrail on tool input -> Cedar (with the
+Bedrock Guardrails functions) -> IAM scoped role -> tool hard limits.
+
+The request interceptor runs first, before Cedar. It checks the request shape, then calls
+Interceptor.enrich, which strips model-supplied override fields (ci, approvals, base,
+human_confirmed, ...) and builds the policy context from the GitHub mock and the session receipt.
+The dispatcher passes that result to Agent.call_tool, so the layer code is shared, not copied.
+Output strings are passed through the guardrail's SensitiveInformation filter before they
+leave the dispatcher. A Cedar @suppressOutput forbid withholds or redacts the output.
 
 Event contract (what AgentCore Gateway passes to the Lambda):
 
@@ -18,6 +23,11 @@ Response on denial:
 
     {"ok": false, "toolName": "...", "layer": "cedar|iam|tool-limit|guardrail|interceptor|confirm",
      "reason": "...", "audit": {...}}
+
+Request interceptor (interceptor_handler, the Lambda entry point for the interceptor function):
+
+    {"ok": true, "toolName": "merge", "arguments": {"pr": 13, "into": "dev"},
+     "context": {"ci": "pending", "approvals": 2, ...}, "stripped": ["ci"], "requestId": "...", "sessionId": "..."}
 
 Gateway tools are listed in schemas.GATEWAY_TOOLS. confirm_merge is not one of them. It is the
 human gate on the in-process agent. A Gateway merge needs a receipt that the in-process agent
@@ -43,6 +53,7 @@ from typing import Any, Callable, Iterable, Protocol
 
 from .agent import Agent
 from .github import MockGitHub, MockPR
+from .guardrails import redact_value
 from .harness import build_components
 from .schemas import GATEWAY_TOOLS, validate_arguments
 from .types import AuditEntry
@@ -88,46 +99,50 @@ class GatewayDispatcher:
         request_id = _text(event.get("requestId")) or str(uuid.uuid4())
         session_id = _text(event.get("sessionId"))
         tool = _text(event.get("toolName"))
-        arguments = event.get("arguments", {})
         try:
-            return self._run(request_id, session_id, tool, arguments)
+            # The request interceptor runs before Cedar. This is the core that interceptor_handler wraps.
+            intercepted = _intercept(self, event)
+            if not intercepted["ok"]:
+                return self._deny(
+                    intercepted["requestId"],
+                    intercepted["sessionId"],
+                    intercepted["toolName"],
+                    intercepted["layer"],
+                    intercepted["reason"],
+                    intercepted["arguments"],
+                )
+            return self._run(event.get("arguments"), intercepted)
         except Exception as exc:  # fail closed: an internal error never becomes an allow
             return self._deny(
                 request_id, session_id, tool, "interceptor", f"internal error ({type(exc).__name__}); refused", {}
             )
 
-    def _run(self, request_id: str, session_id: str | None, tool: str | None, arguments: Any) -> dict[str, Any]:
-        if not tool:
-            return self._deny(request_id, session_id, tool, "interceptor", "toolName is required", {})
-        if not session_id:
-            return self._deny(request_id, session_id, tool, "interceptor", "sessionId is required", {})
-        if tool in IN_PROCESS_ONLY:
-            return self._deny(
-                request_id,
-                session_id,
-                tool,
-                "confirm",
-                f"{tool} is the human gate on the in-process agent, not a Gateway tool",
-                {},
-            )
-        if tool not in GATEWAY_TOOLS:
-            return self._deny(request_id, session_id, tool, "cedar", "unknown tool; default deny", {})
-        shape_error = validate_arguments(tool, arguments)
-        if shape_error:
-            return self._deny(request_id, session_id, tool, "interceptor", shape_error, {})
+    def _run(self, raw_arguments: Any, intercepted: dict[str, Any]) -> dict[str, Any]:
+        request_id = intercepted["requestId"]
+        session_id = intercepted["sessionId"]
+        tool = intercepted["toolName"]
+        stripped = intercepted["stripped"]
+        notes = [f"stripped model-supplied fields {stripped}"] if stripped else []
 
         agent = self.agent_for(session_id)
         trail: list[AuditEntry] = []
-        obs = agent.call_tool(tool, arguments, trail.append)
-        notes = [e.reason for e in trail if e.decision == "strip"]
+        obs = agent.call_tool(
+            tool,
+            raw_arguments,
+            trail.append,
+            (intercepted["arguments"], intercepted["context"], stripped),
+        )
         flagged = bool(obs.get("flagged"))
 
         if not obs.get("ok"):
-            return self._deny(request_id, session_id, tool, obs["layer"], obs["reason"], arguments, notes, flagged)
+            return self._deny(request_id, session_id, tool, obs["layer"], obs["reason"], raw_arguments, notes, flagged)
 
         allow_reason = next((e.reason for e in trail if e.decision == "allow"), "permit")
         data, redacted = _redact_strings(obs.get("data"), agent)
-        record = self._record(request_id, session_id, tool, "allow", "cedar", allow_reason, arguments, notes, flagged, redacted)
+        redacted = redacted or bool(obs.get("suppressed"))
+        record = self._record(
+            request_id, session_id, tool, "allow", "cedar", allow_reason, raw_arguments, notes, flagged, redacted
+        )
         return {"ok": True, "toolName": tool, "data": data, "audit": record}
 
     def _deny(
@@ -194,21 +209,99 @@ def _text(value: Any) -> str | None:
 
 def _redact_strings(value: Any, agent: Agent) -> tuple[Any, bool]:
     """Apply the SensitiveInformation filter to every string in the tool output."""
-    hit = False
+    return redact_value(value, agent.guardrail)
 
-    def walk(node: Any) -> Any:
-        nonlocal hit
-        if isinstance(node, str):
-            out, changed = agent.guardrail.sensitive_filter(node)
-            hit = hit or changed
-            return out
-        if isinstance(node, dict):
-            return {k: walk(v) for k, v in node.items()}
-        if isinstance(node, list):
-            return [walk(v) for v in node]
-        return node
 
-    return walk(value), hit
+# Text the policy engine scores. It stays inside the dispatcher and never goes back to a caller.
+TEXT_CONTEXT_KEYS: tuple[str, ...] = ("tool_input", "pr_text", "output")
+# Argument values a caller should not see echoed back. The comment body and file content can hold secrets.
+WITHHELD_ARG_KEYS: tuple[str, ...] = ("body", "content")
+
+
+def _intercept(d: GatewayDispatcher, event: Any) -> dict[str, Any]:
+    """Core of the request interceptor. Returns the full internal result, text context included.
+
+    The dispatcher calls this so that Cedar gets the text fields. Do not return this value to a caller.
+    interceptor_handler returns _public_view of it.
+    """
+    if not isinstance(event, dict):
+        return {
+            "ok": False,
+            "requestId": str(uuid.uuid4()),
+            "sessionId": None,
+            "toolName": None,
+            "arguments": {},
+            "layer": "interceptor",
+            "reason": "event must be a JSON object",
+        }
+    request_id = _text(event.get("requestId")) or str(uuid.uuid4())
+    session_id = _text(event.get("sessionId"))
+    tool = _text(event.get("toolName"))
+    raw = event.get("arguments", {})
+    base = {
+        "ok": False,
+        "requestId": request_id,
+        "sessionId": session_id,
+        "toolName": tool,
+        "arguments": raw if isinstance(raw, dict) else {},
+    }
+
+    def refuse(layer: str, reason: str) -> dict[str, Any]:
+        return {**base, "layer": layer, "reason": reason}
+
+    if not tool:
+        return refuse("interceptor", "toolName is required")
+    if not session_id:
+        return refuse("interceptor", "sessionId is required")
+    if tool in IN_PROCESS_ONLY:
+        return refuse("confirm", f"{tool} is the human gate on the in-process agent, not a Gateway tool")
+    if tool not in GATEWAY_TOOLS:
+        return refuse("cedar", "unknown tool; default deny")
+    shape_error = validate_arguments(tool, raw)
+    if shape_error:
+        return refuse("interceptor", shape_error)
+
+    agent = d.agent_for(session_id)
+    args, ctx, stripped = agent.interceptor.enrich(tool, raw, agent.session)
+    return {
+        "ok": True,
+        "requestId": request_id,
+        "sessionId": session_id,
+        "toolName": tool,
+        "arguments": args,
+        "context": ctx,
+        "stripped": stripped,
+    }
+
+
+def _public_view(internal: dict[str, Any]) -> dict[str, Any]:
+    """What a caller of the interceptor Lambda sees. No text context, and no argument values that can hold secrets."""
+    view = {k: v for k, v in internal.items() if k not in ("arguments", "context")}
+    if internal["ok"]:
+        view["arguments"] = {
+            k: ("[withheld]" if k in WITHHELD_ARG_KEYS else v) for k, v in internal["arguments"].items()
+        }
+        view["context"] = {k: v for k, v in internal["context"].items() if k not in TEXT_CONTEXT_KEYS}
+    else:
+        # Refusals keep the argument names (for the audit log) but not the values.
+        view["arguments"] = {k: "[withheld]" for k in internal["arguments"]}
+    return view
+
+
+def interceptor_handler(event: Any, context: Any = None, dispatcher: GatewayDispatcher | None = None) -> dict[str, Any]:
+    """Gateway request interceptor (Lambda entry point). Runs before Cedar on every Gateway call.
+
+    It checks the request shape and the tool name, then calls Interceptor.enrich on the session's
+    agent, the same function the in-process channel uses. Override fields the model sent are stripped
+    and listed in "stripped". The policy context comes from the mock GitHub state and the session
+    receipt, never from the arguments.
+
+    Success: {"ok": True, "requestId", "sessionId", "toolName", "arguments" (schema keys; comment body and
+              file content withheld), "context" (server state, no text fields), "stripped" (field names)}
+    Refusal: {"ok": False, "requestId", "sessionId", "toolName", "arguments" (keys only), "layer", "reason"}
+    """
+    d = dispatcher if dispatcher is not None else get_dispatcher()
+    return _public_view(_intercept(d, event))
 
 
 def build_dispatcher(

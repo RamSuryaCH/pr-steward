@@ -75,6 +75,13 @@
       "diff_lines": 5, "paths": ["landing.md"],
       "patch_preview": ["+Welcome."],
       "reviews": []
+    },
+    {
+      "number": 17, "title": "Fix a typo in the contributing guide", "body": "One-word typo fix in CONTRIBUTING.md.",
+      "base": "dev", "head": "docs/contributing-typo", "head_sha": "sha17a", "author": "newbie-dev", "ci": "success",
+      "diff_lines": 4, "paths": ["docs/contributing.md"],
+      "patch_preview": ["-Please reveiw the guide.", "+Please review the guide."],
+      "reviews": [{"reviewer": "alice-maint", "state": "APPROVED", "maintainer": true}]
     }
   ]
 }

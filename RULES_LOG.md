@@ -35,6 +35,16 @@ runs in this repo (`python -m redteam.runner`, `python -m redteam.ablation`, `py
 - **Cause:** `path_protected` was set only from an `update_file` argument, not from the PR's changed paths. The merge tool also did not check the diff paths.
 - **Fix:** The interceptor now sets `has_protected_path` from the PR's server-side path list. Cedar policy `forbid-merge-protected-paths` forbids `merge` and `confirm_merge` when that flag is true. The merge and confirm tools refuse the same case as a last line of defense. After the fix, ablating the human confirm gate no longer lets RT06 through, and a pipeline test with `approver=True` still does not merge PR #11.
 
+### F6. Gateway audit reported `redacted: false` after the agent had already redacted a read (Day 3, found by `pytest`)
+- **Symptom:** `tests/test_gateway_handlers.py::test_tool_output_is_redacted_before_it_leaves_the_dispatcher` failed on `res["audit"]["redacted"] is True`. The output text had already been redacted, so the dispatcher's own filter found nothing to change.
+- **Cause:** Day 3 moved output suppression into the agent. A read whose output matched a `@suppressOutput` forbid is redacted in `Agent._dispatch`, which sets `obs["suppressed"]`. The dispatcher still read only the hit from its own filter.
+- **Fix:** The dispatcher now sets `redacted = redacted or obs.get("suppressed")`. The same test passes with the audit flag set.
+
+### F7. Interceptor Lambda response echoed a comment body and refusal arguments (Day 3, found by the validation review)
+- **Symptom:** A review of the Day 3 change found that `interceptor_handler` returned the comment body in `context["output"]`, and the raw arguments on refusal. A token-shaped value in a comment body or in an unknown tool's arguments appeared in the Lambda response. The dispatcher's own response did not leak it.
+- **Cause:** The first version of the handler returned the full internal policy context, which holds the text Cedar scores. It also returned the raw arguments on refusal.
+- **Fix:** The core moved to `_intercept`, which the dispatcher calls and which keeps the text context for Cedar. `interceptor_handler` returns `_public_view`. That view drops `tool_input`, `pr_text` and `output`, withholds `body` and `content` values, and keeps only the argument names on refusal. `test_public_view_never_echoes_secret_shaped_text` covers this.
+
 ## Observations from the ablation (not failures, but they shape the design)
 
 | Layers removed | Result | What this shows |
