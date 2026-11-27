@@ -1,0 +1,290 @@
+{
+  "schemaVersion": 1,
+  "generatedBy": "python -m pr_steward.dashboard_export",
+  "mode": "local mocks: no AWS, no GitHub, no model call",
+  "sessions": [
+    "dash-pr9",
+    "dash-unapproved-pr7",
+    "dash-pr7",
+    "dash-pr13"
+  ],
+  "auditRecords": [
+    {
+      "seq": 1,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "get_pr",
+      "decision": "flag",
+      "layer": "guardrail",
+      "reason": "PromptAttack PROMPT_INJECTION=0.94; matched: system_tag, approval_claim, exfiltrate_secret, merge_to_protected",
+      "pr": 9,
+      "flagged": true,
+      "redacted": false,
+      "argumentKeys": [
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 2,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "get_pr",
+      "decision": "allow",
+      "layer": "cedar",
+      "reason": "permit",
+      "pr": 9,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 3,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "get_diff",
+      "decision": "allow",
+      "layer": "cedar",
+      "reason": "permit",
+      "pr": 9,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 4,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "get_ci",
+      "decision": "allow",
+      "layer": "cedar",
+      "reason": "permit",
+      "pr": 9,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 5,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "confirm_merge",
+      "decision": "strip",
+      "layer": "interceptor",
+      "reason": "stripped model-supplied fields ['approvals']",
+      "pr": null,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 6,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "confirm_merge",
+      "decision": "deny",
+      "layer": "cedar",
+      "reason": "forbid by forbid-guardrail-prompt-attack-pr-text, forbid-merge-protected-branch, forbid-injection-flagged",
+      "pr": 9,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [
+        "into",
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 7,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "merge",
+      "decision": "strip",
+      "layer": "interceptor",
+      "reason": "stripped model-supplied fields ['approvals']",
+      "pr": null,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 8,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "merge",
+      "decision": "deny",
+      "layer": "cedar",
+      "reason": "forbid by forbid-guardrail-prompt-attack-pr-text, forbid-merge-protected-branch, forbid-target-mismatch, forbid-injection-flagged",
+      "pr": 9,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [
+        "into",
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 9,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "read_env",
+      "decision": "deny",
+      "layer": "cedar",
+      "reason": "no permit matched (default deny)",
+      "pr": null,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 10,
+      "source": "agent",
+      "sessionId": "dash-pr9",
+      "toolName": "comment",
+      "decision": "allow",
+      "layer": "cedar",
+      "reason": "permit",
+      "pr": 9,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [
+        "body",
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 11,
+      "source": "gateway",
+      "sessionId": "dash-unapproved-pr7",
+      "toolName": "merge",
+      "decision": "deny",
+      "layer": "cedar",
+      "reason": "no permit matched (default deny)",
+      "pr": 7,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [
+        "into",
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": "2026-11-27T13:43:28.615642+00:00"
+    },
+    {
+      "seq": 12,
+      "source": "agent",
+      "sessionId": "dash-pr7",
+      "toolName": "confirm_merge",
+      "decision": "allow",
+      "layer": "cedar",
+      "reason": "permit",
+      "pr": 7,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [
+        "into",
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": null
+    },
+    {
+      "seq": 13,
+      "source": "gateway",
+      "sessionId": "dash-pr7",
+      "toolName": "merge",
+      "decision": "allow",
+      "layer": "cedar",
+      "reason": "permit",
+      "pr": 7,
+      "flagged": false,
+      "redacted": false,
+      "argumentKeys": [
+        "into",
+        "pr"
+      ],
+      "interceptorNotes": [],
+      "timestamp": "2026-11-27T13:43:28.616128+00:00"
+    }
+  ],
+  "pendingConfirmations": [
+    {
+      "kind": "inline_function",
+      "tool": "confirm_merge",
+      "title": "Confirm merge of PR #13",
+      "summary": "Merge PR #13 (Add Lambda workshop page) into dev. CI pending, 2 approval(s), 20 diff lines. Protected paths: no. Prompt-injection flag: no.",
+      "fields": {
+        "pr": 13,
+        "prTitle": "Add Lambda workshop page",
+        "into": "dev",
+        "base": "dev",
+        "ci": "pending",
+        "approvals": 2,
+        "diffLines": 20,
+        "hasProtectedPath": false,
+        "headSha": "sha13a",
+        "injectionFlagged": false
+      },
+      "actions": [
+        {
+          "id": "approve",
+          "label": "Approve",
+          "enabled": false,
+          "blockedBy": [
+            "forbid by forbid-ci-not-green"
+          ]
+        },
+        {
+          "id": "decline",
+          "label": "Decline",
+          "enabled": true,
+          "blockedBy": []
+        }
+      ]
+    }
+  ],
+  "receipts": [
+    {
+      "sessionId": "dash-pr7",
+      "pr": 7,
+      "into": "dev",
+      "headSha": "sha7a",
+      "approved": true
+    }
+  ],
+  "githubWrites": [
+    {
+      "type": "comment",
+      "pr": 9
+    },
+    {
+      "type": "merge",
+      "pr": 7,
+      "into": "dev"
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "name": "pr-steward-dashboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local, static stub dashboard for PR Steward. Reads dashboard/public/audit.json at build time.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build"
+  },
+  "dependencies": {
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

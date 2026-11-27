@@ -1,0 +1,263 @@
+/* Small, plain stylesheet for the local stub. No framework. */
+
+:root {
+  --ink: #1d2328;
+  --muted: #5b6670;
+  --line: #d7dde3;
+  --panel: #ffffff;
+  --bg: #f5f7f9;
+  --allow: #1a7f37;
+  --deny: #b42318;
+  --flag: #9a6700;
+  --strip: #5b6670;
+  --suppress: #6639ba;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 16px 64px;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+h3 {
+  font-size: 16px;
+}
+
+.masthead nav {
+  margin-top: 12px;
+  display: flex;
+  gap: 16px;
+}
+
+.masthead nav a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  margin-top: 16px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 13px;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+}
+
+/* Chat */
+.transcript {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 12px;
+}
+
+.msg {
+  display: flex;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.role {
+  min-width: 64px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.chat-form {
+  display: grid;
+  gap: 6px;
+  max-width: 640px;
+}
+
+textarea {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+button {
+  font: inherit;
+  padding: 6px 12px;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+  justify-self: start;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Live trace timeline */
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 12px;
+  border-left: 3px solid var(--line);
+}
+
+.step {
+  padding: 8px 0 8px 12px;
+}
+
+.step-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.step .reason {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.seq,
+.layer,
+.session,
+.pr {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Decision badges, shared by the trace and the log */
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: var(--muted);
+}
+
+.badge-allow {
+  background: var(--allow);
+}
+
+.badge-deny {
+  background: var(--deny);
+}
+
+.badge-flag {
+  background: var(--flag);
+}
+
+.badge-strip {
+  background: var(--strip);
+}
+
+.badge-suppress {
+  background: var(--suppress);
+}
+
+/* Tables */
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+th {
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+td.reason {
+  min-width: 280px;
+}
+
+/* Approval card */
+.approval {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px 14px;
+  margin: 8px 0 16px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px 16px;
+  margin: 12px 0;
+}
+
+.field dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.field dd {
+  margin: 0;
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.blocked {
+  color: var(--deny);
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+
+.note {
+  font-size: 13px;
+  color: var(--muted);
+}

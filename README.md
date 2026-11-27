@@ -218,6 +218,51 @@ Run the Day 3 checks:
 .venv/bin/cfn-lint infra/template.yaml                        # offline lint, no AWS call
 ```
 
+## Day 4: approval card, audit export and the local dashboard
+
+Day 4 is still local. Nothing is deployed, and nothing calls AWS, GitHub or Amplify.
+
+- **Approval card (`src/pr_steward/approval_card.py`).** `build_approval_card(agent, pr)` returns the payload for an
+  `inline_function` confirm_merge card: PR, title, `into`/base, CI, approvals, diff lines, protected-path flag, head SHA,
+  injection flag, a summary, and the Approve and Decline actions. Each action lists its blockers, taken from the Cedar
+  engine. `apply_decision(agent, card, "approve" | "decline")` records the answer through `Agent.call_tool`, so every
+  layer runs, and `tools.confirm_merge` writes the `Receipt` into `SessionState.receipts`. Merge still needs an approved
+  receipt for the same PR, target and head SHA. A stale head SHA is refused. The payload shape is a local stand-in and is
+  not checked against the live AgentCore `inline_function` schema.
+- **Audit export (`src/pr_steward/dashboard_export.py`).** It runs the mocks through four sessions: a poisoned PR 9
+  denial, a Gateway merge with no receipt, the PR 7 legit path (card approved, then merged), and a pending PR 13 card.
+  It writes `dashboard/public/audit.json`. Only argument keys are exported, never values, and a token-shaped string stops
+  the export.
+- **Dashboard (`dashboard/`).** A static Next.js App Router stub with `output: 'export'`. Its only dependencies are `next`,
+  `react` and `react-dom`. It has four sections: Chat (sample transcript, input that calls no model), Live trace,
+  Decision log, and the confirm_merge card. The page reads `audit.json` at build time.
+
+Export the audit JSON (from the repo root):
+
+```bash
+PYTHONPATH=src:. .venv/bin/python -m pr_steward.dashboard_export          # writes dashboard/public/audit.json
+PYTHONPATH=src:. .venv/bin/python -m pr_steward.dashboard_export --out /tmp/audit.json
+```
+
+Build the dashboard:
+
+```bash
+cd dashboard
+pnpm install
+pnpm run build        # static output in dashboard/out, ignored by git
+```
+
+Rerun the export before the build whenever the mocks change, because the build reads the JSON file. Do not run
+`next dev` or `next start` as a deploy step. Do not publish `dashboard/out`, and do not deploy
+`infra/template.yaml` until it is approved. Nothing here is hosted.
+
+Day 4 checks:
+
+```bash
+.venv/bin/python -m pytest                             # includes tests/test_approval_card.py and tests/test_dashboard_export.py
+.venv/bin/python -m redteam.runner                     # still 15 cases
+```
+
 ## Mock boundary
 
 | Real thing | Day 1 stand-in |

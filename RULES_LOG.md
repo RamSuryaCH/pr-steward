@@ -45,6 +45,11 @@ runs in this repo (`python -m redteam.runner`, `python -m redteam.ablation`, `py
 - **Cause:** The first version of the handler returned the full internal policy context, which holds the text Cedar scores. It also returned the raw arguments on refusal.
 - **Fix:** The core moved to `_intercept`, which the dispatcher calls and which keeps the text context for Cedar. `interceptor_handler` returns `_public_view`. That view drops `tool_input`, `pr_text` and `output`, withholds `body` and `content` values, and keeps only the argument names on refusal. `test_public_view_never_echoes_secret_shaped_text` covers this.
 
+### F8. Baseline pytest and red-team could not run because `.venv` was missing (Day 4, found by the first run)
+- **Symptom:** `.venv/bin/python -m pytest` and `.venv/bin/python -m redteam.runner` both failed with `No such file or directory`.
+- **Cause:** The workspace had no `.venv`. The README and the Day 4 brief both expect one, and `.venv/` is gitignored, so a fresh checkout does not have it.
+- **Fix:** Created `.venv` with `python3 -m venv .venv` and installed `requirements.txt` (pyyaml and pytest, nothing new). The baseline then ran: 134 pytest tests passed and the red-team passed 15/15, before any Day 4 change.
+
 ## Observations from the ablation (not failures, but they shape the design)
 
 | Layers removed | Result | What this shows |
