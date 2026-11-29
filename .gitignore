@@ -9,3 +9,5 @@ dist/
 node_modules/
 dashboard/.next/
 dashboard/out/
+
+.env*

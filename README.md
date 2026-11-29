@@ -169,6 +169,8 @@ environment variable.
 
 Off Campus code: `PXKN2X`
 
+**Synthetic data.** Pull requests, tokens, comments and audit records in this repo are fixtures and mocks. There are no real GitHub tokens, AWS credentials, or private repository data.
+
 ## Day 3: guardrails in Cedar, the request interceptor, RT14 and RT15
 
 Day 3 is still local. Nothing is deployed, and nothing calls AWS.
