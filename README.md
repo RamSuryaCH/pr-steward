@@ -280,3 +280,12 @@ Day 4 checks:
 ## License
 
 MIT. See `LICENSE`.
+
+## Architecture
+
+![PR Steward architecture](docs/architecture.png)
+
+## Dashboard (local, synthetic data)
+
+![Dashboard](docs/dashboard.png)
+![confirm_merge approval card](docs/confirm-merge.png)

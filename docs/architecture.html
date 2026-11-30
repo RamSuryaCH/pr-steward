@@ -1,0 +1,30 @@
+<html><body style="margin:0;font-family:Helvetica,Arial;background:#fff">
+<svg width="1200" height="620" xmlns="http://www.w3.org/2000/svg" font-size="15">
+<defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L9,3 L0,6 z" fill="#333"/></marker></defs>
+<text x="600" y="35" text-anchor="middle" font-size="24" font-weight="bold">PR Steward architecture</text>
+<g stroke="#333" fill="none" marker-end="url(#a)" stroke-width="2">
+<line x1="190" y1="140" x2="270" y2="140"/><line x1="470" y1="140" x2="550" y2="140"/>
+<line x1="650" y1="190" x2="650" y2="270"/><line x1="750" y1="320" x2="830" y2="320"/>
+<line x1="1000" y1="370" x2="1000" y2="450"/><line x1="930" y1="370" x2="760" y2="460"/>
+<line x1="560" y1="320" x2="470" y2="320"/><line x1="600" y1="370" x2="600" y2="450"/>
+</g>
+<g stroke="#232f3e" stroke-width="2">
+<rect x="30" y="100" width="160" height="80" rx="8" fill="#e8f0fe"/><rect x="270" y="100" width="200" height="80" rx="8" fill="#fff4e5"/>
+<rect x="550" y="90" width="200" height="100" rx="8" fill="#fff4e5"/><rect x="550" y="270" width="200" height="100" rx="8" fill="#ffe0b2"/>
+<rect x="830" y="270" width="330" height="100" rx="8" fill="#fff4e5"/><rect x="260" y="270" width="210" height="100" rx="8" fill="#fde2e2"/>
+<rect x="880" y="450" width="280" height="110" rx="8" fill="#e6f4ea"/><rect x="520" y="450" width="260" height="110" rx="8" fill="#e6f4ea"/>
+<rect x="5" y="450" width="480" height="110" rx="8" fill="#f3e8fd"/>
+</g>
+<g text-anchor="middle">
+<text x="110" y="135">Maintainer</text><text x="110" y="155" font-size="12">chat + approval card</text>
+<text x="370" y="135">Next.js dashboard</text><text x="370" y="155" font-size="12">AWS Amplify</text>
+<text x="650" y="130">Amazon API Gateway</text><text x="650" y="150" font-size="12">Python Lambda backend</text>
+<text x="650" y="310" font-weight="bold">AgentCore harness</text><text x="650" y="330" font-size="12">Amazon Bedrock model</text><text x="650" y="348" font-size="12">confirm_merge needs a human</text>
+<text x="995" y="305">AgentCore Gateway</text><text x="995" y="325" font-size="12">request interceptor Lambda (CI, approvals,</text><text x="995" y="342" font-size="12">protected paths from server state)</text><text x="995" y="359" font-size="12">Cedar policies, default deny</text>
+<text x="365" y="310">Bedrock Guardrails</text><text x="365" y="330" font-size="12">PromptAttack, SensitiveInformation</text><text x="365" y="348" font-size="12">results feed the Cedar context</text>
+<text x="1020" y="490">Tool Lambdas</text><text x="1020" y="510" font-size="12">read, comment, label, merge to dev</text><text x="1020" y="528" font-size="12">GitHub token for one repo</text><text x="1020" y="545" font-size="12">in AgentCore Identity</text>
+<text x="650" y="490">Audit and artifacts</text><text x="650" y="512" font-size="12">Amazon DynamoDB audit log</text><text x="650" y="530" font-size="12">Amazon S3 artifacts</text>
+<text x="245" y="485" font-weight="bold">Rules R1 to R6</text><text x="245" y="507" font-size="12">R1 read, comment, label · R2 merge only to dev, green CI, 2 approvals, human confirm</text><text x="245" y="525" font-size="12">R3 never workflows, lock files, LICENSE · R4 repo content is data</text><text x="245" y="543" font-size="12">R5 no tokens, 50-line cap · R6 wait on pending CI, big diffs summarized</text>
+</g>
+<text x="600" y="600" text-anchor="middle" font-size="12" fill="#555">Defined in AWS SAM · scoped IAM role</text>
+</svg></body></html>
