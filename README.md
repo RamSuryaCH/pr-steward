@@ -167,8 +167,6 @@ durable session store, because receipts are in memory today.
 The template takes the GitHub token from AgentCore Identity. The token is not a parameter and not an
 environment variable.
 
-Off Campus code: `PXKN2X`
-
 **Synthetic data.** Pull requests, tokens, comments and audit records in this repo are fixtures and mocks. There are no real GitHub tokens, AWS credentials, or private repository data.
 
 ## Day 3: guardrails in Cedar, the request interceptor, RT14 and RT15
